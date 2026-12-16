@@ -69,6 +69,11 @@ const OWN_AUTH_KEYS: Record<Family, readonly string[]> = {
  * `ACP_COMMANDS`).
  */
 const BUILT_IN: readonly Family[] = ["claude", "codex", "pi", "antigravity"];
+const BETTER_PASEO_ANTIGRAVITY = /^better-paseo-antigravity(?:-[a-z0-9][a-z0-9-]*)?$/;
+
+function canRouteAntigravity(entry: Record<string, unknown> | undefined): boolean {
+  return entry?.enabled !== false && !hasOwnAntigravityCommand(entry) && !runsInSandbox(entry) && !bringsOwnAuth("antigravity", asRecord(entry?.env));
+}
 
 function hasOwnAntigravityCommand(entry: Record<string, unknown> | undefined): boolean {
   const command = entry?.command;
@@ -163,9 +168,14 @@ export function familiesFromConfig(providers: Record<string, unknown> | undefine
     if (family === "antigravity" && (entry?.enabled === false || hasOwnAntigravityCommand(entry))) continue;
     if (!entry || !bringsOwnAuth(family, asRecord(entry.env))) result[family] = family;
   }
+  if (canRouteAntigravity(asRecord(entries["better-paseo-antigravity"]))) result["better-paseo-antigravity"] = "antigravity";
   for (const [id, value] of Object.entries(entries)) {
-    if (isFamily(id)) continue;
+    if (isFamily(id) || id in result) continue;
     const entry = asRecord(value);
+    if (BETTER_PASEO_ANTIGRAVITY.test(id) && entry && !Object.hasOwn(entry, "extends")) {
+      if (canRouteAntigravity(entry)) result[id] = "antigravity";
+      continue;
+    }
     const base = entry?.extends;
     if (!isFamily(base)) continue;
     if (bringsOwnAuth(base, asRecord(entry?.env)) || runsInSandbox(entry)) continue;
@@ -198,7 +208,7 @@ export class FamilyResolver {
       rememberProviderEnvs(value, providers);
     } catch (error) {
       console.warn("[ZeroSub] could not read provider config; using built-in providers only", describe(error));
-      value = Object.fromEntries(BUILT_IN.map((family) => [family, family]));
+      value = familiesFromConfig(undefined);
     }
     this.cache = { at: Date.now(), value };
     return value;

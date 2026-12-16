@@ -163,6 +163,29 @@ describe("Antigravity accounts", () => {
     expect(familiesFromConfig({ antigravity: { command: ["agy", "acp", "--app-data-dir=/other"] } }).antigravity).toBeUndefined();
   });
 
+  it("routes better-paseo-antigravity and its named profiles independently of the built-in provider", () => {
+    expect(familiesFromConfig({})["better-paseo-antigravity"]).toBe("antigravity");
+    const families = familiesFromConfig({
+      antigravity: { enabled: false },
+      "better-paseo-antigravity": { env: { SSH_CONNECTION: "paseo" }, order: 0 },
+      "better-paseo-antigravity-work": { env: { SSH_CONNECTION: "paseo" } },
+      "better-paseo-antigravity-disabled": { enabled: false },
+      "better-paseo-antigravity-home": { env: { HOME: "/other" } },
+      "better-paseo-antigravity-key": { env: { GEMINI_API_KEY: "fixture" } },
+      "better-paseo-antigravity-gateway": { env: { AGY_LLM_GATEWAY_URL: "https://gateway.example.test" } },
+      "better-paseo-antigravity-separate": { command: ["agy", "acp", "--gemini-dir", "/other"] },
+      "better-paseo-antigravity-sandbox": { command: ["/home/me/.paseo/plugin-data/workspace-sandbox/bin/sandbox-run", "agent", "antigravity"] },
+      "better-paseo-antigravity-Bad": { env: {} },
+    });
+    expect(families).not.toHaveProperty("antigravity");
+    expect(Object.entries(families).filter(([id]) => id.startsWith("better-paseo-antigravity"))).toEqual([
+      ["better-paseo-antigravity", "antigravity"],
+      ["better-paseo-antigravity-work", "antigravity"],
+    ]);
+    expect(familiesFromConfig({ "better-paseo-antigravity": { enabled: false } })["better-paseo-antigravity"]).toBeUndefined();
+    expect(familiesFromConfig({ "better-paseo-antigravity": { env: { HOME: "/other" } } })["better-paseo-antigravity"]).toBeUndefined();
+  });
+
   it.skipIf(process.platform !== "linux")("keeps the CLI environment and isolates the added sign-in", async () => {
     const adapter = new AntigravityAdapter();
     expect(await adapter.env(null)).toEqual({});
